@@ -21,6 +21,7 @@ _REPO_ROOT = Path(__file__).resolve().parents[1]
 load_dotenv(_REPO_ROOT / ".env")
 
 DEFAULT_MODEL = "gemini-helium"
+DEFAULT_THINKING_LEVEL = "low"
 DEFAULT_TIMEOUT_MS = 45_000
 HIGH_RISK_THRESHOLD = 70
 
@@ -168,7 +169,7 @@ def analyze_claim(
     effective_thinking = (
         thinking_level
         if thinking_level is not None
-        else os.getenv("GEMINI_THINKING_LEVEL", "").strip()
+        else (os.getenv("GEMINI_THINKING_LEVEL", DEFAULT_THINKING_LEVEL).strip() or DEFAULT_THINKING_LEVEL)
     )
 
     prompt = build_analysis_prompt(req, evaluation)

@@ -1,0 +1,17 @@
+services:
+  - type: web
+    name: livepolicy-ai-backend
+    runtime: docker
+    plan: free
+    dockerContext: .
+    dockerfilePath: backend/Dockerfile
+    healthCheckPath: /health
+    envVars:
+      - key: GEMINI_API_KEY
+        sync: false
+      - key: GEMINI_MODEL
+        value: gemini-3.5-flash-lite
+      - key: GEMINI_THINKING_LEVEL
+        value: low
+      - key: CORS_ORIGINS
+        value: "*"
