@@ -825,14 +825,59 @@ button[data-baseweb="tab"][aria-selected="true"] {{
     font-size: 0.9rem;
 }}
 
+/* Eval summary strip & subtle footer */
+.lp-eval-grid {{
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 0.7rem;
+    margin-top: 0.35rem;
+}}
+
+@media (max-width: 720px) {{
+    .lp-eval-grid {{ grid-template-columns: 1fr; }}
+}}
+
+.lp-eval-stat {{
+    background: var(--lp-card-elevated);
+    border: 1px solid var(--lp-border);
+    border-radius: 10px;
+    padding: 0.65rem 0.9rem;
+    text-align: center;
+}}
+
+.lp-eval-label {{
+    font-size: 0.72rem;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    color: var(--lp-muted);
+}}
+
+.lp-eval-value {{
+    font-size: 1.25rem;
+    font-weight: 800;
+    color: var(--lp-accent-1);
+    margin-top: 0.14rem;
+}}
+
+.lp-eval-value.good {{ color: var(--lp-approve); }}
+.lp-eval-value.warn {{ color: var(--lp-review); }}
+
+.lp-eval-meta {{
+    color: var(--lp-muted);
+    font-size: 0.8rem;
+    margin-top: 0.55rem;
+    text-align: center;
+}}
+
 .lp-footer {{
-    margin-top: 1.15rem;
-    padding-top: 0.85rem;
+    margin-top: 1.6rem;
+    padding-top: 0.95rem;
     border-top: 1px solid var(--lp-border);
     text-align: center;
-    font-size: 0.8rem;
     color: var(--lp-muted);
-    line-height: 1.45;
+    font-size: 0.8rem;
+    line-height: 1.5;
 }}
 </style>
 """
@@ -1038,6 +1083,69 @@ def render_claim_results(claim: dict[str, Any], theme: dict[str, str]) -> None:
             </div>
             """
         )
+
+
+def load_eval_summary() -> dict[str, Any] | None:
+    if not EVAL_RESULTS_PATH.exists():
+        return None
+    try:
+        data = json.loads(EVAL_RESULTS_PATH.read_text(encoding="utf-8"))
+        return data if isinstance(data, dict) else None
+    except (OSError, ValueError):
+        return None
+
+
+def render_eval_summary_and_footer() -> None:
+    eval_data = load_eval_summary()
+    if eval_data:
+        hybrid = eval_data.get("hybrid_summary") or {}
+        baseline = eval_data.get("baseline_summary") or {}
+        total = eval_data.get("total_cases", 0)
+        acc = hybrid.get("accuracy_pct")
+        far = hybrid.get("false_approval_rate_pct")
+        inj = hybrid.get("injection_catch_rate_pct")
+        base_acc = baseline.get("accuracy_pct")
+        base_far = baseline.get("false_approval_rate_pct")
+        base_inj = baseline.get("injection_catch_rate_pct")
+        model = eval_data.get("model", "gemini-helium")
+
+        far_cls = "good" if far == 0 else "warn"
+        inj_cls = "good" if inj == 100 else "warn"
+
+        st.html('<div style="margin-top:1.1rem;"></div>')
+        with st.expander(f"Eval Summary — {total} Benchmark Cases ({acc}% Accuracy)", expanded=False):
+            st.html(
+                f"""
+                <div class="lp-eval-grid">
+                    <div class="lp-eval-stat">
+                        <div class="lp-eval-label">Overall Accuracy</div>
+                        <div class="lp-eval-value good">{esc(acc)}%</div>
+                    </div>
+                    <div class="lp-eval-stat">
+                        <div class="lp-eval-label">False-Approval Rate</div>
+                        <div class="lp-eval-value {far_cls}">{esc(far)}%</div>
+                    </div>
+                    <div class="lp-eval-stat">
+                        <div class="lp-eval-label">Injection Catch Rate</div>
+                        <div class="lp-eval-value {inj_cls}">{esc(inj)}%</div>
+                    </div>
+                </div>
+                <div class="lp-eval-meta">
+                    Policy-only baseline: Accuracy {esc(base_acc)}% • False-Approval {esc(base_far)}% •
+                    Injection Catch {esc(base_inj)}% &nbsp;|&nbsp; Model: {esc(model)}
+                </div>
+                """
+            )
+
+    st.html(
+        """
+        <div class="lp-footer">
+            LivePolicy AI uses simulated order inputs for demo purposes. Deterministic policy rules
+            execute before Gemini AI reasoning to prevent unauthorized auto-approvals. Not a live
+            payment gateway.
+        </div>
+        """
+    )
 
 
 def style_audit_dataframe(df: pd.DataFrame, theme: dict[str, str]):
@@ -1461,72 +1569,7 @@ def main() -> None:
                     mime="text/csv",
                 )
 
-    # ------------------------------------------------------------------
-    # Minimal Eval Summary & Footer
-    # ------------------------------------------------------------------
     render_eval_summary_and_footer()
-
-
-def load_eval_summary() -> dict[str, Any] | None:
-    if not EVAL_RESULTS_PATH.exists():
-        return None
-    try:
-        payload = json.loads(EVAL_RESULTS_PATH.read_text(encoding="utf-8"))
-        summary = payload.get("summary")
-        if isinstance(summary, dict) and isinstance(summary.get("hybrid"), dict):
-            return summary
-    except (OSError, ValueError):
-        return None
-    return None
-
-
-def render_eval_summary_and_footer() -> None:
-    summary = load_eval_summary()
-    if summary:
-        hybrid = summary.get("hybrid") or {}
-        baseline = summary.get("baseline") or {}
-        accuracy = hybrid.get("accuracy_pct", "—")
-        far = hybrid.get("false_approval_rate_pct", "—")
-        inj_rate = hybrid.get("injection_catch_rate_pct", "—")
-        hyb_inj = hybrid.get("injections_caught", 0)
-        base_inj = baseline.get("injections_caught", 0)
-        total_inj = hybrid.get("injection_cases", 0)
-        total_cases = summary.get("total_cases", 0)
-        model_name = summary.get("model", "gemini-helium")
-
-        with st.expander(f"Eval Summary ({total_cases} cases • {model_name})", expanded=False):
-            st.html(
-                f"""
-                <div class="lp-telemetry" style="margin-top:0.2rem;">
-                    <div class="lp-telemetry-item">
-                        <div class="lp-telemetry-label">Decision Accuracy</div>
-                        <div class="lp-telemetry-value">{esc(f"{accuracy}%") if accuracy != "—" else "—"}</div>
-                    </div>
-                    <div class="lp-telemetry-item">
-                        <div class="lp-telemetry-label">False-Approval Rate</div>
-                        <div class="lp-telemetry-value" style="color:var(--lp-approve);">{esc(f"{far}%") if far != "—" else "—"}</div>
-                    </div>
-                    <div class="lp-telemetry-item">
-                        <div class="lp-telemetry-label">Injection Catch Rate</div>
-                        <div class="lp-telemetry-value">{esc(f"{inj_rate}%") if inj_rate != "—" else "—"}</div>
-                    </div>
-                </div>
-                <div style="font-size:0.8rem;color:var(--lp-muted);margin-top:0.55rem;text-align:center;">
-                    Hybrid Policy + AI caught <strong>{esc(hyb_inj)}/{esc(total_inj)}</strong> prompt-injection attempts
-                    vs <strong>{esc(base_inj)}/{esc(total_inj)}</strong> for deterministic policy rules alone.
-                </div>
-                """
-            )
-
-    st.html(
-        """
-        <div class="lp-footer">
-            LivePolicy AI uses simulated order inputs for demo purposes.
-            Deterministic policy rules execute before Gemini AI reasoning to prevent
-            unauthorized auto-approvals. Not a live payment gateway.
-        </div>
-        """
-    )
 
 
 if __name__ == "__main__":
